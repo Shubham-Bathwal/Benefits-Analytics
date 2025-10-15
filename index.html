@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Housing Business Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/styles.css" />
+  <link rel="icon" href="assets/img/logo.svg" type="image/svg+xml" />
+  <!-- DataTables (vanilla) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/simple-datatables@9.0.3/dist/style.css">
+</head>
+<body>
+  <script>
+    // Resilient asset loader: if styles/app.js under assets/ aren't found (e.g., when deployed in a subfolder),
+    // try parent path fallbacks so GitHub Pages subfolder hosting still works.
+    (function(){
+      function ensureStyles(){
+        try{
+          var has = Array.from(document.styleSheets||[]).some(function(ss){ return ss.href && ss.href.indexOf('assets/styles.css')!==-1; });
+          if(!has){
+            ['assets/styles.css','../assets/styles.css','../../assets/styles.css'].forEach(function(href){
+              var link = document.createElement('link'); link.rel='stylesheet'; link.href=href; document.head.appendChild(link);
+            });
+          }
+        }catch(e){}
+      }
+      window.addEventListener('DOMContentLoaded', ensureStyles);
+    })();
+  </script>
+  <header class="topbar">
+    <div class="brand">
+  <img id="brand-logo" src="assets/img/labournet.png" alt="LabourNet" onerror="this.onerror=null;this.src='assets/img/logo.svg'" />
+      <div class="title">
+        <h1>Housing Performance Hub</h1>
+  <p>Financial + Operational Intelligence</p>
+      </div>
+    </div>
+    <div class="file-actions">
+      <label class="upload" tabindex="0" title="Upload the latest Excel/CSV to refresh the dashboard">
+        <input id="file-input" type="file" accept=".xlsx,.xls,.csv" />
+        <span>Upload latest Excel</span>
+      </label>
+  <a id="download-latest-excel" class="cta-download" href="https://labournetservices-my.sharepoint.com/personal/g_varalakshmi_sahi_ai/_layouts/15/guestaccess.aspx?share=EjiFRp3vH-xNh5mQ40TxDSYBlKeA3q7TsP4I9xPUvOsE1A&e=yDwyTM" target="_blank" rel="noopener" title="Download the latest Excel from OneDrive">Download latest Excel</a>
+  <span class="help-tip" tabindex="0" aria-label="How to refresh data" role="note" data-tip="Step 1: Download latest from OneDrive. Step 2: Upload to refresh the dashboard.">?</span>
+      <button id="download-data" title="Download current dataset as Excel">Download data</button>
+      <button id="download-sample" title="Download sample schema">Sample schema</button>
+      <button id="forget-saved" title="Remove saved dataset from this browser">Forget saved data</button>
+  <button id="restore-session" title="Restore last saved session" style="display:none">Restore last session</button>
+  <button id="backup-export" title="Download a backup (.json) of your current data">Export backup</button>
+  <button id="backup-import" title="Import a backup (.json) from your computer">Import backup</button>
+  <input id="backup-import-file" type="file" accept="application/json,.json" style="display:none" />
+  <button id="download-cached-wb" title="Download your last uploaded Excel/CSV cached locally">Download cached Excel</button>
+      <button id="fb-sync" title="Force sync data with Firebase">Sync now</button>
+      <span id="fb-status" class="muted" style="margin-left:10px">Firebase: Offline</span>
+      <span id="fb-last" class="muted" style="margin-left:8px">Last sync: –</span>
+      <span id="upload-status" class="muted" style="margin-left:12px"></span>
+    </div>
+  </header>
+
+  <section class="controls">
+    <div class="controls-layout">
+      <div class="controls-left">
+        <div class="filters">
+      <div class="filter">
+        <label>Month</label>
+        <select id="filter-month" multiple></select>
+      </div>
+      <div class="filter">
+        <label>Client</label>
+        <select id="filter-client" multiple></select>
+      </div>
+      <div class="filter">
+        <label>Location</label>
+        <select id="filter-location" multiple></select>
+      </div>
+      <div class="filter">
+        <label>Search</label>
+        <input id="filter-search" type="text" placeholder="Search in table…" />
+      </div>
+        </div>
+        <div class="date-range">
+          <div class="dr-left">
+            <div class="chips" id="quick-range">
+              <span>Quick Range:</span>
+              <button class="chip active" data-range="overall">Overall</button>
+              <button class="chip" data-range="ytd">YTD</button>
+              <button class="chip" data-range="qtd">QTD</button>
+              <button class="chip" data-range="last3m">Last 3M</button>
+              <button class="chip" data-range="last1m">Last Month</button>
+            </div>
+            <span class="muted">Tip: Drag & drop your Excel file anywhere on the page</span>
+          </div>
+          <div class="dr-actions">
+            <button id="clear-filters">Clear filters</button>
+            <button id="insights-btn" title="Show insights in a popup">Insights</button>
+            <button id="birdseye-btn" title="Show month summary table">Birds Eye View</button>
+            <button id="fycmp-btn" title="Compare Current FY vs last 2 FYs">Current Yr vs Last 2 FY</button>
+          </div>
+        </div>
+      </div>
+      <div class="card top-insights">
+        <h3>Top insights</h3>
+        <ul id="top-insights" class="top-insights-list"></ul>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="overview">Overview</button>
+    <button class="tab" data-tab="mom">M‑o‑M Comparison</button>
+    <button class="tab" data-tab="margins">Margins Focus</button>
+    <button class="tab" data-tab="financial">Financial</button>
+  </nav>
+
+  <main class="grid tab-panel" data-panel="overview">
+  <section class="card full" id="pl-and-perbed">
+      <div class="pnl-wrap">
+        <!-- Part 1: Summarized P&L -->
+        <div class="pnl cardish">
+          <h3>Summarized P&L</h3>
+          <div class="pnl-meta"><span id="pnl-occ">–</span> • <span id="pnl-beds">–</span></div>
+          <div class="pnl-grid">
+            <div class="pnl-item rev">
+              <div class="pnl-label">Actual Revenue</div>
+              <div class="pnl-value" id="pl-revenue">–</div>
+            </div>
+            <div class="pnl-item cost">
+              <div class="pnl-label">Actual Rental Cost</div>
+              <div class="pnl-value" id="pl-cost">–</div>
+            </div>
+            <div class="pnl-item">
+              <div class="pnl-label">Gross Margin</div>
+              <div class="pnl-value" id="pl-gm">–</div>
+            </div>
+            <div class="pnl-item">
+              <div class="pnl-label">Gross Margin %</div>
+              <div class="pnl-value" id="pl-gmpct">–</div>
+            </div>
+          </div>
+        </div>
+
+  <!-- Part 2: Per‑Bed metrics (Actual vs Capacity vs 85% target) -->
+        <div class="perbed cardish">
+          <div class="perbed-header" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+            <h3>Per‑Bed Metrics (ARPB • ACPB • AMPB)</h3>
+            <div class="seg" role="tablist" aria-label="Per-Bed view">
+              <button id="mm-view-perbed" class="seg-btn active" role="tab" aria-selected="true">Per Bed</button>
+              <button id="mm-view-total" class="seg-btn" role="tab" aria-selected="false">Total</button>
+            </div>
+          </div>
+          <div class="mini-matrix">
+            <div class="mm-row mm-head">
+              <div class="mm-cell mm-corner">Metric</div>
+              <div class="mm-cell">Actual</div>
+              <div class="mm-cell">100% Capacity</div>
+              <div class="mm-cell">Target 85%</div>
+            </div>
+            <div class="mm-row rev">
+              <div class="mm-cell mm-label" title="Average Revenue Per Bed">ARPB</div>
+              <div class="mm-cell" id="arpb-actual">–</div>
+              <div class="mm-cell" id="arpb-cap">–</div>
+              <div class="mm-cell" id="arpb-85">–</div>
+            </div>
+            <div class="mm-row cost">
+              <div class="mm-cell mm-label" title="Average Cost Per Bed (Rental)">ACPB</div>
+              <div class="mm-cell" id="acpb-actual">–</div>
+              <div class="mm-cell" id="acpb-cap">–</div>
+              <div class="mm-cell" id="acpb-85">–</div>
+            </div>
+            <div class="mm-row">
+              <div class="mm-cell mm-label" title="Average Margin Per Bed">AMPB</div>
+              <div class="mm-cell" id="ampb-actual">–</div>
+              <div class="mm-cell" id="ampb-cap">–</div>
+              <div class="mm-cell" id="ampb-85">–</div>
+            </div>
+          </div>
+          
+        </div>
+      </div>
+    </section>
+
+    <section class="card full" id="compare-card" style="display:none">
+      <h3>Selected month vs previous</h3>
+      <div class="kpi-compare-grid">
+        <div class="cmp-item"><div class="cmp-label">Revenue</div><div class="cmp-values"><span id="cmp-rev-cur">–</span><span id="cmp-rev-prev">–</span></div><div class="cmp-delta" id="cmp-rev-delta">–</div></div>
+        <div class="cmp-item"><div class="cmp-label">Cost</div><div class="cmp-values"><span id="cmp-cost-cur">–</span><span id="cmp-cost-prev">–</span></div><div class="cmp-delta" id="cmp-cost-delta">–</div></div>
+        <div class="cmp-item"><div class="cmp-label">Margin</div><div class="cmp-values"><span id="cmp-margin-cur">–</span><span id="cmp-margin-prev">–</span></div><div class="cmp-delta" id="cmp-margin-delta">–</div></div>
+        <div class="cmp-item"><div class="cmp-label">Margin %</div><div class="cmp-values"><span id="cmp-mp-cur">–</span><span id="cmp-mp-prev">–</span></div><div class="cmp-delta" id="cmp-mp-delta">–</div></div>
+        <div class="cmp-item"><div class="cmp-label">Occupancy %</div><div class="cmp-values"><span id="cmp-occ-cur">–</span><span id="cmp-occ-prev">–</span></div><div class="cmp-delta" id="cmp-occ-delta">–</div></div>
+        <div class="cmp-item"><div class="cmp-label">ARPU</div><div class="cmp-values"><span id="cmp-arpu-cur">–</span><span id="cmp-arpu-prev">–</span></div><div class="cmp-delta" id="cmp-arpu-delta">–</div></div>
+        <div class="cmp-item"><div class="cmp-label">Occupied Beds</div><div class="cmp-values"><span id="cmp-ob-cur">–</span><span id="cmp-ob-prev">–</span></div><div class="cmp-delta" id="cmp-ob-delta">–</div></div>
+        <div class="cmp-item"><div class="cmp-label">Unoccupied Beds</div><div class="cmp-values"><span id="cmp-ub-cur">–</span><span id="cmp-ub-prev">–</span></div><div class="cmp-delta" id="cmp-ub-delta">–</div></div>
+  <div class="cmp-item"><div class="cmp-label">Cost/Bed (100% Capacity)</div><div class="cmp-values"><span id="cmp-cpbo-cur">–</span><span id="cmp-cpbo-prev">–</span></div><div class="cmp-delta" id="cmp-cpbo-delta">–</div></div>
+      </div>
+    </section>
+
+    <section class="card chart" id="chart-trend">
+      <h3>Revenue vs Cost vs Margin (monthly)</h3>
+      <div class="echart" id="ec-trend"></div>
+    </section>
+    <section class="card chart" id="chart-occupancy">
+      <h3>Occupancy</h3>
+      <div class="occupancy-wrap">
+        <div class="gauge-3d force-spin">
+          <div class="echart" id="ec-gauge"></div>
+          <div class="spin3d" aria-hidden="true"><div class="ring"></div></div>
+          <div class="gauge-label" id="occ-label">–</div>
+        </div>
+        <div class="echart" id="ec-occupancy-trend"></div>
+      </div>
+    </section>
+
+    <section class="card chart" id="chart-acpu-compare">
+      <h3>Cost Per Bed</h3>
+      <div class="echart" id="ec-acpu-compare"></div>
+    </section>
+
+    <section class="card chart">
+      <h3>Location Occupancy vs Target</h3>
+      <div class="echart" id="ec-occ-location"></div>
+    </section>
+
+    <section class="card chart" id="chart-share">
+      <h3>Revenue share by client</h3>
+      <div class="echart" id="ec-share"></div>
+    </section>
+
+    <section class="card chart" id="chart-arpu-clients">
+      <h3>ARPU (Avg Revenue per Occupied Bed) — by Client</h3>
+      <div class="echart" id="ec-arpu-clients"></div>
+    </section>
+
+    <section class="card chart" id="chart-geo">
+      <h3>Location performance</h3>
+      <div class="echart" id="ec-locations"></div>
+    </section>
+
+    <section class="card chart" id="chart-loc-acpb">
+      <h3>Location-wise Avg Cost per Bed (Actual)</h3>
+      <div class="echart" id="ec-loc-acpb"></div>
+    </section>
+
+    <section class="card chart">
+      <h3>Beds Utilization (Occupied vs Unoccupied)</h3>
+      <div class="echart" id="ec-beds-stack"></div>
+    </section>
+
+    <section class="card chart" id="chart-top">
+      <h3>Top clients by margin</h3>
+      <div class="echart" id="ec-top-clients"></div>
+    </section>
+
+    <section class="card full" id="table-card">
+      <h3>Detailed records</h3>
+      <div class="table-wrap">
+        <table id="data-table"></table>
+      </div>
+    </section>
+
+    <section class="card full" id="insights">
+      <h3>Insights</h3>
+      <ul id="insights-list"></ul>
+    </section>
+  </main>
+
+  <main class="grid tab-panel hidden" data-panel="mom">
+    <section class="kpis card">
+      <div class="kpi"><div class="kpi-label">Avg Rev MoM %</div><div class="kpi-value" id="mom-rev-avg">–</div></div>
+      <div class="kpi"><div class="kpi-label">Avg Cost MoM %</div><div class="kpi-value" id="mom-cost-avg">–</div></div>
+      <div class="kpi"><div class="kpi-label">Avg Margin MoM %</div><div class="kpi-value" id="mom-margin-avg">–</div></div>
+      <div class="kpi"><div class="kpi-label">Avg ARPU MoM %</div><div class="kpi-value" id="mom-arpu-avg">–</div></div>
+    </section>
+    <section class="card chart full">
+      <h3>Month-over-Month % Change (Revenue, Cost, Margin, ARPU)</h3>
+      <div class="echart" id="ec-mom-grouped" style="height:360px"></div>
+    </section>
+    <section class="card chart">
+      <h3>YoY: Revenue (Current vs Last FY)</h3>
+      <div class="echart" id="ec-yoy-revenue"></div>
+    </section>
+    <section class="card chart">
+      <h3>YoY: Cost (Current vs Last FY)</h3>
+      <div class="echart" id="ec-yoy-cost"></div>
+    </section>
+    <section class="card chart">
+      <h3>YoY: Margin (Current vs Last FY)</h3>
+      <div class="echart" id="ec-yoy-margin"></div>
+    </section>
+    <section class="card chart full">
+      <h3>Margin Delta by Month</h3>
+      <div class="echart" id="ec-margin-delta"></div>
+    </section>
+    <section class="card full">
+      <h3>Insights</h3>
+      <ul id="mom-insights"></ul>
+    </section>
+  </main>
+
+  <main class="grid tab-panel hidden" data-panel="margins">
+    <section class="kpis card">
+      <div class="kpi"><div class="kpi-label">Overall Margin %</div><div class="kpi-value" id="mar-overall">–</div></div>
+      <div class="kpi"><div class="kpi-label">Best Client Margin</div><div class="kpi-value" id="mar-best-client">–</div></div>
+      <div class="kpi"><div class="kpi-label">Worst Client Margin</div><div class="kpi-value" id="mar-worst-client">–</div></div>
+    </section>
+    <section class="card chart">
+      <h3>Margin % by Month</h3>
+      <div class="echart" id="ec-marginpct-trend"></div>
+    </section>
+    <section class="card chart">
+      <h3>Margin by Client (full)</h3>
+      <div class="echart" id="ec-margin-by-client"></div>
+    </section>
+    <section class="card" style="grid-column: span 6">
+      <h3>Leaderboards</h3>
+        <div class="perbed cardish">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+            <h3>Per‑Bed Metrics (ARPB • ACPB • AMPB)</h3>
+            <div class="seg" role="tablist" aria-label="Mini matrix view">
+              <button id="mm-view-perbed" class="seg-btn active" role="tab" aria-selected="true">Per Bed</button>
+              <button id="mm-view-total" class="seg-btn" role="tab" aria-selected="false">Total</button>
+            </div>
+          </div>
+          <h4>Best 5 Clients (Margin)</h4>
+          <ol id="lb-best"></ol>
+        </div>
+        <div>
+          <h4>Worst 5 Clients (Margin)</h4>
+          <ol id="lb-worst"></ol>
+        </div>
+      </div>
+              <div class="mm-cell mm-label" id="mm-label-rev" title="Average Revenue Per Bed">ARPB</div>
+    <section class="card chart full">
+      <h3>Margin % by Location</h3>
+      <div class="echart" id="ec-marginpct-location"></div>
+    </section>
+    <section class="card full">
+              <div class="mm-cell mm-label" id="mm-label-cost" title="Average Cost Per Bed (Rental)">ACPB</div>
+      <div class="whatif">
+  <label>Target occupancy: <span id="whatif-val">85%</span></label>
+  <input type="range" id="whatif-range" min="40" max="100" step="1" value="85" />
+        <div class="whatif-kpis">
+          <div class="kpi"><div class="kpi-label">Projected Revenue</div><div class="kpi-value" id="wi-rev">–</div></div>
+              <div class="mm-cell mm-label" id="mm-label-margin" title="Average Margin Per Bed">AMPB</div>
+          <div class="kpi"><div class="kpi-label">Projected Margin</div><div class="kpi-value" id="wi-margin">–</div></div>
+        </div>
+        <p class="muted">Assumptions: revenue and variable costs scale with occupied beds; fixed cost portion inferred from historical data.</p>
+      </div>
+    </section>
+          
+      <ul id="margins-insights"></ul>
+    </section>
+  </main>
+
+  
+
+  <main class="grid tab-panel hidden" data-panel="financial">
+    <section class="kpis card">
+      <div class="kpi"><div class="kpi-label">Latest Revenue</div><div class="kpi-value" id="fin-rev">–</div></div>
+      <div class="kpi"><div class="kpi-label">Latest Cost</div><div class="kpi-value" id="fin-cost">–</div></div>
+      <div class="kpi"><div class="kpi-label">Latest Margin</div><div class="kpi-value" id="fin-margin">–</div></div>
+    </section>
+    <section class="card chart full">
+  <h3>Rental Cost vs Cost @ 85% Occupancy</h3>
+      <div class="echart" id="ec-cost-target"></div>
+    </section>
+    <section class="card chart full">
+      <h3>Cumulative Revenue vs Target (₹12,00,000 by Dec-25)</h3>
+      <div class="echart" id="ec-cumrev-target"></div>
+    </section>
+    <section class="card">
+      <h3>Required MoM revenue growth to hit ₹12L</h3>
+      <div class="kpi">
+        <div class="kpi-label">Required average growth (from latest month)</div>
+        <div class="kpi-value" id="kpi-req-growth">–</div>
+        <div class="kpi-sub" id="kpi-req-growth-note">–</div>
+      </div>
+    </section>
+    <section class="card chart">
+      <h3>Revenue MoM Growth %</h3>
+      <div class="echart" id="ec-rev-mom"></div>
+    </section>
+    <section class="card chart full">
+  <h3>ACPU (Cost/Occupied Bed) — MoM and Target @85% (Financial)</h3>
+      <div class="echart" id="ec-acpu-mom-fin"></div>
+    </section>
+    <section class="card full">
+      <h3>Insights</h3>
+      <ul id="financial-insights"></ul>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Built for dynamic Excel uploads • Client-side only • No data leaves your browser</span>
+  </footer>
+
+  <!-- Birds Eye View Modal -->
+  <div id="bev-modal" class="modal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="bev-title">
+      <div class="modal-header">
+        <h3 id="bev-title">Birds Eye View</h3>
+        <div class="modal-actions" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <label for="bev-compare" class="muted" style="font-size:12px">Compare with:</label>
+          <select id="bev-compare"></select>
+          <span class="muted" style="font-size:12px">Quick:</span>
+          <div id="bev-quick" class="chips" style="gap:6px">
+            <button class="chip" data-period="q1">Q1</button>
+            <button class="chip" data-period="q2">Q2</button>
+            <button class="chip" data-period="q3">Q3</button>
+            <button class="chip" data-period="q4">Q4</button>
+            <button class="chip" data-period="h1">H1</button>
+            <button class="chip" data-period="h2">H2</button>
+            <button class="chip" data-period="fy">FY</button>
+            <button class="chip" data-period="lastfy">Last FY</button>
+          </div>
+          <label for="bev-sort" class="muted" style="font-size:12px">Sort:</label>
+          <select id="bev-sort">
+            <option value="margin">Current Margin (₹)</option>
+            <option value="delta">Δ Margin (₹)</option>
+            <option value="deltaPct">Δ Margin (%)</option>
+          </select>
+          <div class="seg" role="tablist" aria-label="Birds Eye View mode">
+            <button id="bev-view-table" class="seg-btn active" role="tab" aria-selected="true">Table</button>
+            <button id="bev-view-chart" class="seg-btn" role="tab" aria-selected="false">Chart</button>
+          </div>
+          <button id="bev-close" class="modal-close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <table id="bev-table" class="bev-table"></table>
+        <div id="bev-chart" class="echart" style="display:none;height:420px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FY Compare Modal -->
+  <div id="fycmp-modal" class="modal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="fycmp-title">
+      <div class="modal-header">
+        <h3 id="fycmp-title">Current Yr vs Last 2 FY</h3>
+        <div class="modal-actions" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <label class="muted" style="font-size:12px"><input type="checkbox" id="fycmp-use-lastfy"> Use "Last FY Data" sheet (if available)</label>
+          <label class="muted" style="font-size:12px">Metric:
+            <select id="fycmp-metric">
+              <option value="revenue">Revenue</option>
+              <option value="cost">Cost</option>
+              <option value="margin" selected>Margin</option>
+            </select>
+          </label>
+          <button id="fycmp-close" class="modal-close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="cardish" style="margin-bottom:12px">
+          <p id="fycmp-auto-note" class="muted" style="display:none;margin:0 0 6px">Using data from "Last FY Data" sheet. Paste boxes hidden.</p>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
+            <div style="flex:1 1 360px">
+              <label style="display:block;margin-bottom:6px">Paste FY-1 (last year) matrix or rows</label>
+              <textarea id="fycmp-fy1-text" placeholder="Paste 24-25: either a 'Particulars' matrix or a table with columns like 'Rental Paid', 'Rental received', 'Margin', 'Month'" style="width:100%;min-height:120px"></textarea>
+              <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+                <label>FY end YY: <input id="fycmp-fy1-end" type="text" value="25" style="width:48px"/></label>
+                <button id="fycmp-parse-fy1">Parse & Save</button>
+                <span class="muted" id="fycmp-fy1-status" style="font-size:12px"></span>
+              </div>
+            </div>
+            <div style="flex:1 1 360px">
+              <label style="display:block;margin-bottom:6px">Paste FY-2 (older year) matrix or rows</label>
+              <textarea id="fycmp-fy2-text" placeholder="Paste 23-24 or older: either a 'Particulars' matrix or rows with Month, Revenue, Cost, Margin" style="width:100%;min-height:120px"></textarea>
+              <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+                <label>FY end YY: <input id="fycmp-fy2-end" type="text" value="24" style="width:48px"/></label>
+                <button id="fycmp-parse-fy2">Parse & Save</button>
+                <span class="muted" id="fycmp-fy2-status" style="font-size:12px"></span>
+              </div>
+              <div class="muted" style="font-size:12px;margin-top:4px">Tip: If numbers look small (like 1.4), we assume they are in Lakhs.</div>
+            </div>
+            <div style="flex:2 1 520px">
+              <div class="echart" id="ec-fycmp-monthly" style="height:320px"></div>
+            </div>
+          </div>
+        </div>
+        <div class="cardish" style="margin-bottom:12px">
+          <h4 style="margin:6px 0 8px">Quarterly comparison</h4>
+          <div class="echart" id="ec-fycmp-quarterly" style="height:300px"></div>
+        </div>
+        <div class="cardish">
+          <h4 style="margin:6px 0 8px">Half-year (H1/H2) comparison</h4>
+          <div class="echart" id="ec-fycmp-half" style="height:280px"></div>
+        </div>
+        <div class="cardish">
+          <h4 style="margin:6px 0 8px">MoM growth (Current FY)</h4>
+          <div class="echart" id="ec-fycmp-mom" style="height:300px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Insights Modal -->
+  <div id="ins-modal" class="modal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="ins-title">
+      <div class="modal-header">
+        <h3 id="ins-title">Insights</h3>
+        <div class="modal-actions">
+          <button id="ins-close" class="modal-close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <ul id="insights-popup-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Restore Wizard Modal -->
+  <div id="restore-modal" class="modal" aria-hidden="true">
+    <div class="modal-backdrop" data-close="1"></div>
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="restore-title">
+      <div class="modal-header">
+        <h3 id="restore-title">No data found — Restore</h3>
+        <div class="modal-actions">
+          <button id="restore-close" class="modal-close" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Pick one of the options below to get started:</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+          <button id="restore-upload-btn">Upload Excel/CSV</button>
+          <button id="restore-import-btn">Import backup (.json)</button>
+          <button id="restore-download-cached" title="If you previously uploaded a file on this device, download it from the local cache">Download cached Excel</button>
+        </div>
+        <p class="muted" style="margin-top:10px">Tip: You can also drag and drop your Excel file anywhere on the page.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/simple-datatables@9.0.3"></script>
+
+  <!-- Firebase SDK (Compat CDN) for simple in-page initialization -->
+  <script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore-compat.js"></script>
+  <script>
+    // Embedded as provided
+    const firebaseConfig = {
+      apiKey: "AIzaSyCMoDgUQNJfHcpl3Dn8FiCkbEZEUxEa7jQ",
+      authDomain: "housing-dashboard-ln-cf038.firebaseapp.com",
+      projectId: "housing-dashboard-ln-cf038",
+      storageBucket: "housing-dashboard-ln-cf038.firebasestorage.app",
+      messagingSenderId: "535102738449",
+      appId: "1:535102738449:web:5b9da267da34baa86961b0"
+    };
+    // Keep also on window for app code reference
+    window.__FIREBASE_CONFIG__ = firebaseConfig;
+    try{
+      if(!window.firebase) throw new Error('Firebase SDK not loaded');
+      if(!firebase.apps.length){ firebase.initializeApp(firebaseConfig); }
+      const app = firebase.app();
+      const auth = firebase.auth();
+      const db = firebase.firestore();
+      // Enable offline persistence (best-effort; ignored on some browsers)
+      try{ db.enablePersistence({ synchronizeTabs: true }); }catch(_e){}
+      window.__fb = { app, auth, db };
+    }catch(e){ console.warn('Firebase init failed', e); }
+  </script>
+  <!-- Optional: Firebase v12 module Analytics (user-provided). We guard to avoid double init. -->
+  <script type="module">
+    import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-analytics.js";
+    const cfg = window.__FIREBASE_CONFIG__ || {
+      apiKey: "AIzaSyCMoDgUQNJfHcpl3Dn8FiCkbEZEUxEa7jQ",
+      authDomain: "housing-dashboard-ln-cf038.firebaseapp.com",
+      projectId: "housing-dashboard-ln-cf038",
+      storageBucket: "housing-dashboard-ln-cf038.firebasestorage.app",
+      messagingSenderId: "535102738449",
+      appId: "1:535102738449:web:5b9da267da34baa86961b0"
+    };
+    try{
+      const app = getApps().length ? getApp() : initializeApp(cfg);
+      // Analytics is optional and will no-op if not enabled in project
+      try{ getAnalytics(app); }catch(_){ /* ignore if not supported */ }
+    }catch(e){ console.warn('Module analytics init failed', e); }
+  </script>
+
+  <!-- App -->
+  <script src="assets/app.js" onerror="(function(){var s=document.createElement('script');s.src='../assets/app.js';s.onerror=function(){var s2=document.createElement('script');s2.src='../../assets/app.js';document.body.appendChild(s2);};document.body.appendChild(s);})()"></script>
+  <script>
+    // Measure topbar and controls to set CSS variables for fixed layout
+    (function(){
+      const root = document.documentElement;
+      function measure(){
+        const topbar = document.querySelector('.topbar');
+        const controls = document.querySelector('.controls');
+        if(topbar){ root.style.setProperty('--topbar-h', topbar.getBoundingClientRect().height + 'px'); }
+        if(controls){ root.style.setProperty('--controls-h', controls.getBoundingClientRect().height + 'px'); }
+      }
+      window.addEventListener('load', measure);
+      window.addEventListener('resize', measure);
+      // slight delay to account for webfonts/layout settling
+      setTimeout(measure, 300);
+    })();
+  </script>
+</body>
+</html>

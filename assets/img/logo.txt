@@ -1,0 +1,1 @@
+Placeholder for brand logo. Replace with your PNG named `logo.png` to show in the header.
